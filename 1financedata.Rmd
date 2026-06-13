@@ -1,0 +1,201 @@
+---
+title: "1financedata"
+author: "Sara Thomas"
+date: "2026-06-13"
+output: html_document
+---
+
+#Read in data
+
+```{r}
+#install.packages("readr")
+library(readr)
+
+# Make money fields and employees double columns, and flags character columns
+raw24 <- read_csv("Fortune24.csv",
+                  col_types = list(
+                    market_cap = col_double(),
+                    revenues = col_double(),
+                    profits = col_double(),
+                    assets = col_double(),
+                    employees = col_double(),
+                    ceo_founder = col_character(),
+                    ceo_woman = col_character()) 
+                  )
+raw24
+
+# Save original data set to not read in the file every time
+og <- read_csv("fortune24.csv")
+```
+
+# Tidy selection for parsing money-like fields (MC)
+With mutate_at(vars(ends_with("s")), parse_number)
+
+# Transform & factor ordering (code)
+```{r}
+# Load in libraries
+library(tidyverse)
+library(dplyr)
+library(readr)
+
+# Rename columns
+Fortunedata <- og %>%
+  rename(Company = company, Sector = sector, State = state, MarketCap = market_cap, Revenue = revenues, Profits = profits, Assets = assets, Employees = employees, FounderCEO = ceo_founder, WomanCEO = ceo_woman)
+
+# Makes money fields and employees numeric
+Fortunedata <- Fortunedata %>%
+mutate(
+    MarketCap_num = parse_number(MarketCap),
+    Revenue_num   = parse_number(Revenue),
+    Profits_num   = parse_number(Profits),
+    Assets_num    = parse_number(Assets),
+    Employees_num = parse_number(as.character(Employees))
+  )
+
+# Maps "yes" to logical FounderCEO/WomanCEO
+Fortunedata <- Fortunedata %>%
+  mutate(
+    FounderCEO = FounderCEO == "yes",
+    WomanCEO  = WomanCEO  == "yes")
+
+
+# Order Sector descending by median revenue using forcats
+#install.packages("forcats")
+library("forcats")
+Fortunedata <- Fortunedata %>% 
+  mutate(Sector = fct_reorder(Sector, Revenue, .fun = median, .desc = TRUE))
+```
+
+# Robust statistic choice (MC)
+The Median
+
+# Sector table: classical & robust stats (code)
+```{r}
+library(knitr)
+
+# Rename columns
+Fortunedate <- og %>%
+  rename(Company = company, Sector = sector, State = state, MarketCap = market_cap, Revenue = revenues, Profits = profits, Assets = assets, Employees = employees, FounderCEO = ceo_founder, WomanCEO = ceo_woman)
+
+# Makes money fields and employees numeric
+Fortunedate <- Fortunedate %>%
+mutate(
+    MarketCap_num = parse_number(MarketCap),
+    Revenue_num   = parse_number(Revenue),
+    Profits_num   = parse_number(Profits),
+    Assets_num    = parse_number(Assets),
+    Employees_num = parse_number(as.character(Employees))
+  )
+
+# Summarise the columns: Revenue and Profits
+Summarise <- Fortunedate %>%
+  group_by(Sector) %>%
+  summarise(
+    Mean_revenue = mean(Revenue_num, na.rm = TRUE),
+    Median_revenue = median(Revenue_num, na.rm = TRUE),
+    Trim_revenue = mean(Revenue_num, trim = 0.10, na.rm = TRUE),
+    Mean_profits = mean(Profits_num, na.rm = TRUE),
+    Median_profits = median(Profits_num, na.rm = TRUE),
+    Trim_profits = mean(Profits_num, trim = 0.10, na.rm = TRUE),
+    # Proportion of women that are CEOs
+    WomanCEOshare = mean(WomanCEO == "yes", na.rm = TRUE)*100)
+
+# Order by median profits descending
+library("forcats")
+Table<- Summarise %>% 
+  mutate(Sector = fct_reorder(Sector, Median_profits, .desc = TRUE))
+
+# Produce a sector table
+kable(Table)
+```
+
+# Choosing uncertainty method (MC)
+Stratified nonparametric bootstrap by Sector
+
+# Stratified bootstrap CI
+```{r, eval=FALSE}
+library(readr)
+library(tidyverse)
+bsdata <- read_csv("Fortune24.csv")
+
+# Make columns numerical
+bsdata <- bsdata %>%
+mutate(
+    MarketCap_num = parse_number(market_cap),
+    Revenue_num   = parse_number(revenues),
+    Profits_num   = parse_number(profits),
+    Assets_num    = parse_number(assets),
+    Employees_num = parse_number(as.character(employees))
+  )
+
+# Add a new column for bootstrapping
+bsdata <- bsdata%>% 
+    mutate(
+      RevenueEmployee = Revenue_num/Employees_num
+      )
+
+# Obtain bootstrap confidence intervals:
+
+# Number of bootstraps
+B <- 2000
+# Number of observations
+n <- length(bsdata$RevenueEmployee)
+# Create object to store sample means
+res1 <- rep(NA, B)
+# Bootstrap loops
+for (i in 1:B) {
+  # Generate random sample from data with replacement
+  bootsamp <- sample(x=bsdata$RevenueEmployee, size=n, 
+                     replace=TRUE) # a
+  # Calculate mean of bootstrap sample and store
+  res1[i] <- mean(bootsamp) # b
+}
+# Obtain 95 percentiles for CI
+quantile(res1, probs=c(0.025, 0.975))
+```
+
+# Data-quality guardrails
+```{r,fig.align='center'}
+# Read in libraries neccesary
+library(readr)
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+finalfortunedata <- read_csv("Fortune24.csv")
+
+# Rename columns
+finalfortunedata <- finalfortunedata %>%
+  rename(Company = company, IndustrialSector = sector, State = state, MarketCap = market_cap, Revenue = revenues, Profits = profits, Assets = assets, Employees = employees, FounderCEO = ceo_founder, WomanCEO = ceo_woman)
+
+# Ensure Revenue and Employee columns are numerical
+finalfortunedata <- finalfortunedata %>%
+  mutate(
+    Revenue   = parse_number(Revenue),
+    Employees = parse_number(as.character(Employees))
+  )
+
+# New column that is NA when Employees is 0 or missing, otherwise is Revenue/Employees
+finalfortunedata <- finalfortunedata %>% 
+  mutate(RevenueEmployee = if_else(
+    is.na(Employees),
+    NA,
+    if_else(Employees == 0, 
+            NA,
+            Revenue / Employees)
+  )
+)
+
+# Plot a histogram of RevenueEmployee
+library(ggplot2)
+library(scales)
+ggplot(finalfortunedata, aes(x = RevenueEmployee)) +
+  geom_histogram( binwidth =1.5, fill = "slategrey") +
+  scale_x_continuous(labels = label_number(scale_cut = cut_si("MM"))) +
+# MM units for Revenue/Employee as Revenue column in original dataset is in MM
+  labs(
+    x = "Revenue per Employee (SI)",
+    y = "Count",
+    title = "A Histogram of Revenue per Employee"
+  ) +
+  theme_classic()
+```
